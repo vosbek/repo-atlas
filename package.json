@@ -1,0 +1,37 @@
+{
+  "name": "repo-atlas",
+  "version": "0.1.0",
+  "description": "Explainable map of a complex repository: structure, entry points, import graph and where things live, with every claim citing file:line.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "repo-atlas": "./dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "dev": "tsx src/cli.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "keywords": [
+    "repository",
+    "codebase",
+    "static-analysis",
+    "import-graph",
+    "report"
+  ],
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}
