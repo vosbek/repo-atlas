@@ -154,8 +154,10 @@ export function astroRoutePath(relPath: string): string | null {
   if (!relPath.startsWith("src/pages/") || !relPath.endsWith(".astro")) return null;
   let route = relPath.slice("src/pages/".length, -".astro".length);
   route = route.replace(/\/index$/, "");
+  // Rest parameters first: [...page] is a catch-all, [id] is a dynamic segment.
+  route = route.replace(/\[\.\.\.([^\]]+)\]/g, "*$1");
   route = route.replace(/\[([^\]]+)\]/g, ":$1");
-  route = route.replace(/\[\.\.\.[^\]]+\]/g, "*");
+  if (route === "index") return "/";
   return "/" + route;
 }
 

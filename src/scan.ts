@@ -164,16 +164,20 @@ export function scanRepo(inputPath: string, options: ScanOptions = {}): RepoMode
     if (text === undefined) continue;
     const lines = text.split(/\r?\n/);
     entryPoints.push(...entriesFromSource({ file: file.path, lines }, isRouteDirFile(file.path)));
-    if (file.role === "entry") {
-      const firstProc = lines.findIndex((l) => /process\.argv|import\.meta\.main|require\.main/.test(l));
-      entryPoints.push({
-        kind: "process-entry",
-        name: posix.basename(file.path),
-        file: file.path,
-        line: firstProc + 1,
-        detail: "Runs as a process entry",
-        citations: [cite(file.path, firstProc + 1, "process entry")],
-      });
+    // Process entries are detected by content, not role: a CLI under scripts/
+    // is also a script, but it still runs as a process.
+    if (file.role !== "test" && file.role !== "config") {
+      const firstProc = lines.findIndex((l) => /process\.argv|import\.meta\.main|require\.main\s*===/.test(l));
+      if (firstProc !== -1) {
+        entryPoints.push({
+          kind: "process-entry",
+          name: posix.basename(file.path),
+          file: file.path,
+          line: firstProc + 1,
+          detail: "Reads process arguments or is the process entry",
+          citations: [cite(file.path, firstProc + 1, "process entry")],
+        });
+      }
     }
   }
 
