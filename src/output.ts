@@ -77,75 +77,49 @@ function countDot(kind: "graph" | "counted"): string {
     : `<span class="mark mute">counted only</span>`;
 }
 
-/** The language share bar: bytes by language, monochrome except graph-backed ones. */
-function renderShare(model: RepoModel): string {
+/** The language table: one row per language, with a proportional bar each. */
+function renderLanguages(model: RepoModel): string {
   const langs = model.stats.byLanguage.slice().sort((a, b) => b.bytes - a.bytes);
   const total = langs.reduce((sum, l) => sum + l.bytes, 0) || 1;
-  const shown = langs.slice(0, 6);
-  const restBytes = langs.slice(6).reduce((sum, l) => sum + l.bytes, 0);
-
-  let graphSeen = 0;
-  let plainSeen = 0;
-  const segments = shown.map((l) => {
-    const pct = (l.bytes / total) * 100;
-    const style = l.graphSupported
-      ? `--seg: var(--accent); --level: ${[1, 0.55][graphSeen++ % 2]}`
-      : `--seg: var(--ink); --level: ${[0.55, 0.38, 0.26, 0.18][plainSeen++ % 4]}`;
-    return { label: languageLabel(l.language), pct, kind: l.graphSupported ? "graph" : "counted", style };
-  });
-  if (restBytes > 0) {
-    segments.push({ label: "Other", pct: (restBytes / total) * 100, kind: "counted", style: `--seg: var(--ink); --level: 0.1` });
-  }
-
-  const bar = segments
-    .map(
-      (s) =>
-        `<span class="seg" style="${s.style}; width:${s.pct.toFixed(3)}%" title="${esc(s.label)}: ${s.pct.toFixed(1)}%"></span>`,
-    )
+  const max = langs[0]?.bytes ?? 1;
+  const rows = langs
+    .slice(0, 10)
+    .map((l) => {
+      const pct = (l.bytes / total) * 100;
+      const width = Math.max(0.5, (l.bytes / max) * 100);
+      return `<tr>
+        <td>${esc(languageLabel(l.language))}</td>
+        <td class="bar-cell"><span class="row-bar ${l.graphSupported ? "accent" : ""}" style="width:${width.toFixed(1)}%"></span></td>
+        <td class="num">${pct < 1 ? "<1" : Math.round(pct)}%</td>
+        <td class="num">${num(l.files)}</td>
+        <td class="num">${formatBytes(l.bytes)}</td>
+        <td>${countDot(l.graphSupported ? "graph" : "counted")}</td>
+      </tr>`;
+    })
     .join("");
-  const legend = segments
-    .map(
-      (s) =>
-        `<li><span class="swatch" style="${s.style}"></span><span class="legend-name">${esc(s.label)}</span><span class="legend-pct">${s.pct < 1 && s.pct > 0 ? "<1" : Math.round(s.pct)}%</span></li>`,
-    )
-    .join("");
-
-  const aria = segments.map((s) => `${s.label} ${Math.round(s.pct)} percent`).join(", ");
-  return `<div class="share">
-    <div class="share-bar" role="img" aria-label="Share of bytes by language: ${esc(aria)}">${bar}</div>
-    <ul class="share-legend">${legend}</ul>
-  </div>`;
+  const rest = langs.slice(10);
+  const restRow =
+    rest.length > 0
+      ? `<tr class="rest"><td>${rest.length} more</td><td class="bar-cell"></td><td class="num">${Math.round((rest.reduce((s, l) => s + l.bytes, 0) / total) * 100)}%</td><td class="num">${num(rest.reduce((s, l) => s + l.files, 0))}</td><td class="num">${formatBytes(rest.reduce((s, l) => s + l.bytes, 0))}</td><td></td></tr>`
+      : "";
+  return `<table class="table lang-table">
+    <thead><tr><th>Language</th><th>Share of bytes</th><th class="num"></th><th class="num">Files</th><th class="num">Size</th><th>Depth</th></tr></thead>
+    <tbody>${rows}${restRow}</tbody>
+  </table>`;
 }
 
+/** The overview as composition, not headline numbers: contents, then languages. */
 function renderStats(model: RepoModel): string {
-  const resolved = model.edges.filter((e) => e.to !== null).length;
-  const figures: [string, string][] = [
-    [num(model.stats.files), "Files"],
-    [formatBytes(model.stats.bytes), "On disk"],
-    [num(model.areas.length), "Areas"],
-    [num(model.modules.length), "Graph modules"],
-    [num(resolved), "Resolved imports"],
-    [num(model.entryPoints.length), "Entry points"],
-  ];
-  const languages = model.stats.byLanguage
-    .slice(0, 10)
+  const contents = model.areas
     .map(
-      (l) =>
-        `<tr><td>${esc(languageLabel(l.language))}</td><td class="num">${num(l.files)}</td><td class="num">${formatBytes(l.bytes)}</td><td>${countDot(l.graphSupported ? "graph" : "counted")}</td></tr>`,
+      (area) =>
+        `<li><a href="#tree"><span class="entry-name">${esc(area.dir === "" ? "(root files)" : area.dir + "/")}</span><span class="leader"></span><span class="entry-count">${num(area.fileCount)}</span></a></li>`,
     )
     .join("");
-  return `<div class="figures">${figures
-    .map(
-      ([value, label]) =>
-        `<div class="figure"><div class="figure-value">${value}</div><div class="figure-label">${label}</div></div>`,
-    )
-    .join("")}</div>
+  return `<h3>Repository at a glance</h3>
+  <ol class="contents">${contents}</ol>
   <h3>Languages by size</h3>
-  ${renderShare(model)}
-  <table class="table">
-    <thead><tr><th>Language</th><th class="num">Files</th><th class="num">Size</th><th>Depth</th></tr></thead>
-    <tbody>${languages}</tbody>
-  </table>`;
+  ${renderLanguages(model)}`;
 }
 
 function renderTree(model: RepoModel): string {
@@ -571,18 +545,16 @@ h3 .muted { font-weight: 400; margin-left: 4px; }
 .footnote { color: var(--mute); font-size: 13px; margin: 10px 0 0; max-width: 80ch; }
 .empty { color: var(--mute); margin: 16px 0; }
 
-.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 40px 48px; padding: 34px 0 40px; margin: 0 0 12px; }
-.figure-value { font-size: clamp(34px, 3.4vw, 46px); line-height: 1; font-weight: 500; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
-.figure-label { margin-top: 10px; font-size: 14px; color: var(--mute); }
-
-.share { margin: 0 0 26px; }
-.share-bar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--hairline-soft); }
-.seg { display: block; height: 100%; background: var(--seg); opacity: var(--level); }
-.seg + .seg { box-shadow: -1px 0 0 var(--bg); }
-.share-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 24px; padding: 0; margin: 14px 0 0; }
-.share-legend li { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); }
-.swatch { width: 9px; height: 9px; border-radius: 2px; background: var(--seg); opacity: var(--level); }
-.legend-pct { color: var(--mute); font-variant-numeric: tabular-nums; }
+.contents { list-style: none; margin: 0 0 10px; padding: 0; border-top: 1px solid var(--hairline); }
+.contents li { border-bottom: 1px solid var(--hairline-soft); }
+.contents a { display: flex; align-items: baseline; gap: 10px; padding: 9px 0; color: var(--ink); font-size: 15px; }
+.contents a:hover { color: var(--accent); text-decoration: none; }
+.contents .leader { flex: 1; border-bottom: 1px dotted var(--hairline); transform: translateY(-4px); min-width: 20px; }
+.contents .entry-count { color: var(--mute); font-variant-numeric: tabular-nums; font-size: 14px; }
+.bar-cell { width: 28%; padding-right: 18px !important; }
+.row-bar { display: block; height: 8px; border-radius: 4px; background: var(--ink); opacity: 0.28; }
+.row-bar.accent { background: var(--accent); opacity: 1; }
+.lang-table .rest td { color: var(--mute); border-bottom: none; }
 
 .table { width: 100%; border-collapse: collapse; margin: 4px 0 12px; table-layout: fixed; }
 .table th { text-align: left; font-size: 12px; font-weight: 500; color: var(--mute); padding: 8px 16px 8px 0; border-bottom: 1px solid var(--hairline); }
@@ -640,7 +612,6 @@ footer { border-top: 1px solid var(--hairline); padding: 24px 0 40px; color: var
   .index .c { display: none; }
   .key { display: none; }
   main { padding: 28px 0 56px; }
-  .figures { gap: 28px 32px; padding: 26px 0 30px; }
   .sec { padding-bottom: 44px; }
   h2 { font-size: 25px; }
   .table { display: block; overflow-x: auto; }
@@ -658,7 +629,6 @@ footer { border-top: 1px solid var(--hairline); padding: 24px 0 40px; color: var
   .masthead { padding-top: 0; }
   a { color: inherit; }
   .table tr:hover td { background: none; }
-  .figure-value { font-size: 26px; }
 }
 </style>
 </head>
@@ -673,6 +643,7 @@ footer { border-top: 1px solid var(--hairline); padding: 24px 0 40px; color: var
     <span>${esc(model.root)}</span>
     <span>Surveyed ${esc(model.generatedAt)}</span>
     <span>${esc(model.tool.name)} ${esc(model.tool.version)}</span>
+    <span>${num(model.stats.files)} files · ${formatBytes(model.stats.bytes)} · ${num(model.areas.length)} areas · ${num(model.modules.length)} graph modules · ${num(resolved)} resolved imports · ${num(model.entryPoints.length)} entry points</span>
   </div>
 </header>
 <div class="body">
