@@ -46,9 +46,9 @@ npm run dev -- scan .   # run the TS CLI directly with tsx
 | Hotspots | largest areas and every import cycle (strongly connected components) | a cycle lists its modules and the imports that close it |
 | Entry points | `bin`, `main`, process entries, HTTP routes/pages, CLI commands, npm scripts | each row cites `package.json` or the handler line |
 | Language coverage | what was recognized but **not** parsed | explicit, per language, with examples |
-| File index | every file, role, language, lines, size | roles cite their evidence |
+| File index | every code, config, script and test file; content, data, style and asset files summarized per area | roles cite their evidence |
 
-The JSON model (`repo-atlas.json`) carries the same data with `schemaVersion: 1` for other tools.
+The JSON model (`repo-atlas.json`) carries the same data with `schemaVersion: 1` for other tools, and it lists **every** file, including the content and asset files the HTML index summarizes.
 
 ## How it works
 
@@ -76,6 +76,7 @@ Design choices worth knowing:
 - Only the root `.gitignore` is read, and only its simple name/glob patterns.
 - Files over 2 MB or binary content are listed but not read.
 - Non-TS/JS languages are not parsed in this slice.
+- The HTML file index lists code-relevant files one by one and summarizes bulk content files, to keep the report small. The JSON model has every file.
 
 ## Layout
 

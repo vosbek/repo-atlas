@@ -254,15 +254,42 @@ function renderUnsupported(model: RepoModel): string {
     .join("")}</ul>`;
 }
 
+const BULK_ROLES = new Set(["data", "docs", "asset", "style"]);
+
 function renderFileIndex(model: RepoModel): string {
-  const rows = model.files
+  // The HTML index lists code-relevant files. Bulk content (data, docs,
+  // assets, styles) is summarized per area instead, so a repo with thousands
+  // of content files does not blow up the report; the JSON model has them all.
+  const listed = model.files.filter((f) => !BULK_ROLES.has(f.role));
+  const rows = listed
     .map(
       (f) =>
         `<tr><td><code>${esc(f.path)}</code></td><td>${roleBadge(f.role)}</td><td>${esc(languageLabel(f.language))}</td><td class="num">${f.lines || "–"}</td><td class="num">${formatBytes(f.bytes)}</td><td class="muted">${esc(f.roleReason)}</td></tr>`,
     )
     .join("");
-  return `<p class="muted">${model.files.length} files. The table is searchable with your browser's find.</p>
-  <table class="table"><thead><tr><th>File</th><th>Role</th><th>Language</th><th class="num">Lines</th><th class="num">Size</th><th>Role evidence</th></tr></thead><tbody>${rows}</tbody></table>`;
+
+  const bulk = new Map<string, FileInfo[]>();
+  for (const f of model.files) {
+    if (!BULK_ROLES.has(f.role)) continue;
+    const key = `${areaOfPath(f.path)}\u0000${f.role}\u0000${f.language}`;
+    const list = bulk.get(key) ?? [];
+    list.push(f);
+    bulk.set(key, list);
+  }
+  const bulkRows = [...bulk.entries()]
+    .map(([key, list]) => {
+      const [area, role, language] = key.split("\u0000") as [string, string, string];
+      const first = list[0]!;
+      const bytes = list.reduce((sum, f) => sum + f.bytes, 0);
+      return `<tr><td><code>${esc(area === "" ? "(root)" : area)}/</code> <span class="muted">${list.length} files</span></td><td>${roleBadge(role)}</td><td>${esc(languageLabel(language as FileInfo["language"]))}</td><td class="num">${formatBytes(bytes)}</td><td>${citeHtml({ file: first.path, line: 1, note: "first of this group" })}</td></tr>`;
+    })
+    .join("");
+
+  const bulkTotal = model.files.length - listed.length;
+  return `<p class="muted">${listed.length} code, config, script and test files listed one by one; ${bulkTotal} content, data, style and asset files summarized by area. The JSON model lists every file.</p>
+  <table class="table"><thead><tr><th>File</th><th>Role</th><th>Language</th><th class="num">Lines</th><th class="num">Size</th><th>Role evidence</th></tr></thead><tbody>${rows}</tbody></table>
+  <h3>Content, data, style and asset files</h3>
+  <table class="table"><thead><tr><th>Area</th><th>Role</th><th>Language</th><th class="num">Size</th><th>Example</th></tr></thead><tbody>${bulkRows || `<tr><td colspan="5" class="muted">None.</td></tr>`}</tbody></table>`;
 }
 
 function renderWarnings(model: RepoModel): string {
