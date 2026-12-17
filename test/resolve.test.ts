@@ -21,6 +21,20 @@ describe("resolveRelative", () => {
       fixture.cleanup();
     }
   });
+
+  it("treats a dot in the basename as part of the name, not an extension", () => {
+    const fixture = makeFixture({
+      "src/content.config.ts": "",
+      "tests/unit/x.test.ts": "",
+    });
+    try {
+      expect(resolveRelative("tests/unit/x.test.ts", "../../src/content.config", fixture.root)).toBe(
+        "src/content.config.ts",
+      );
+    } finally {
+      fixture.cleanup();
+    }
+  });
 });
 
 describe("externalPackageName", () => {

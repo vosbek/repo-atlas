@@ -38,6 +38,14 @@ export function resolveRelative(
 
   if (isFile(abs)) return target;
 
+  // Append extensions first: a dot in the basename ("content.config") is not
+  // an extension, and "a" may mean "a.ts".
+  for (const candidateExt of TS_EXTENSIONS) {
+    const candidate = `${target}${candidateExt}`;
+    if (isFile(join(root, ...candidate.split("/")))) return candidate;
+  }
+
+  // Then extension replacement: "./a.js" in ESM source often means "a.ts".
   const ext = posix.extname(target);
   if (ext !== "") {
     const alternatives = RUNTIME_TO_SOURCE[ext] ?? [];
@@ -48,10 +56,6 @@ export function resolveRelative(
     return null;
   }
 
-  for (const candidateExt of TS_EXTENSIONS) {
-    const candidate = `${target}${candidateExt}`;
-    if (isFile(join(root, ...candidate.split("/")))) return candidate;
-  }
   for (const candidateExt of TS_EXTENSIONS) {
     const candidate = posix.join(target, `index${candidateExt}`);
     if (isFile(join(root, ...candidate.split("/")))) return candidate;
